@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Shipping & Air Schedule Manager</title>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        body {
+            background-color: #f5f5f7;
+            padding: 15px 10px;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 15px;
+        }
+        .header h1 {
+            color: #003366;
+            font-size: 24px;
+            font-weight: 600;
+        }
+        #current-date {
+            font-size: 14px;
+            color: #666;
+            margin-top: 5px;
+        }
+        /* 运输方式切换样式 */
+        .mode-tabs {
+            display: flex;
+            background: #fff;
+            margin: 10px auto;
+            border-radius: 8px;
+            overflow: hidden;
+            max-width: 400px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+        .mode-tab {
+            flex: 1;
+            padding: 12px;
+            text-align: center;
+            background: #eee;
+            font-size: 15px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .mode-tab.active {
+            background: #007AFF;
+            color: white;
+            font-weight: bold;
+        }
+        .form-card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px 15px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+        }
+        .form-title {
+            color: #003366;
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 18px;
+            padding-bottom: 6px;
+            border-bottom: 2px solid #007AFF;
+            display: inline-block;
+        }
+        .form-group {
+            margin-bottom: 16px;
+        }
+        label {
+            display: block;
+            color: #1d1d1f;
+            font-size: 14px;
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+        .required {
+            color: #ff3b30;
+        }
+        input, textarea, select {
+            width: 100%;
+            padding: 12px 14px;
+            border: 1px solid #d2d2d7;
+            border-radius: 8px;
+            font-size: 16px;
+            color: #1d1d1f;
+            background-color: #f9f9fb;
+            transition: 0.2s;
+        }
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: #007AFF;
+            background-color: white;
+        }
+        textarea {
+            min-height: 100px;
+            resize: vertical;
+            background-color: white;
+        }
+        .btn-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .btn {
+            flex: 1;
+            min-width: 120px;
+            padding: 12px 10px;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.3s;
+            text-align: center;
+        }
+        .btn-primary {
+            background-color: #007AFF;
+            color: white;
+        }
+        .btn-primary:hover {
+            background-color: #0066cc;
+        }
+        .btn-edit {
+            background-color: #007AFF;
+            color: white;
+            padding: 6px 10px;
+            font-size: 13px;
+            border-radius: 6px;
+        }
+        .btn-delete {
+            background-color: #ff3b30;
+            color: white;
+            padding: 6px 10px;
+            font-size: 13px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            margin-left: 4px;
+        }
+        .table-container {
+            background: white;
+            border-radius: 12px;
+            overflow-x: auto;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 800px;
+        }
+        thead {
+            background-color: #003366;
+            color: white;
+        }
+        th, td {
+            padding: 10px 8px;
+            text-align: left;
+            font-size: 12px;
+            border-bottom: 1px solid #e5e5ea;
+            white-space: nowrap;
+        }
+        th {
+            font-weight: 600;
+        }
+        tbody tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+        /* 高亮样式 - 导出时会保留 */
+        .past {
+            color: #ff3b30 !important;
+            font-weight: bold;
+        }
+        .nearest {
+            background-color: #e8f5e9 !important;
+            color: #2e7d32 !important;
+            font-weight: bold;
+        }
+        /* 优惠展示模块 */
+        .promo-banner {
+            background: linear-gradient(90deg, #ff9500, #ff5722);
+            color: white;
+            padding: 12px;
+            border-radius: 8px;
+            text-align: center;
+            margin-bottom: 15px;
+            font-size: 14px;
+            font-weight: 600;
+            display: none;
+        }
+        .promo-banner.show {
+            display: block;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.8; }
+            100% { opacity: 1; }
+        }
+        /* 运输方式图标 */
+        .transport-icon {
+            width: 40px;
+            height: 40px;
+            display: inline-block;
+            vertical-align: middle;
+            margin-right: 8px;
+        }
+        /* 导出容器样式 - 同步页面高亮样式 */
+        #export-container {
+            position: absolute;
+            left: -9999px;
+            top: 0;
+            background: white;
+            padding: 30px;
+            width: 800px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        #export-container .title {
+            text-align: center;
+            font-size: 22px;
+            font-weight: bold;
+            color: #003366;
+            margin-bottom: 20px;
+            padding-bottom: 8px;
+            border-bottom: 2px solid #007AFF;
+        }
+        #export-container .promo-banner {
+            display: block;
+            margin-bottom: 20px;
+        }
+        #export-container table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 800px;
+        }
+        #export-container th, #export-container td {
+            padding: 10px 8px;
+            text-align: left;
+            font-size: 12px;
+            border-bottom: 1px solid #e5e5ea;
+            white-space: nowrap;
+        }
+        #export-container thead {
+            background-color: #003366;
+            color: white;
+        }
+        #export-container tbody tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+        /* 导出容器同步高亮样式 */
+        #export-container .past {
+            color: #ff3b30 !important;
+            font-weight: bold;
+        }
+        #export-container .nearest {
+            background-color: #e8f5e9 !important;
+            color: #2e7d32 !important;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+<div class="header">
+    <h1>
+        <span id="header-icon">🚢</span>
+        <span id="header-title">Shipping Schedule Manager</span>
+    </h1>
+    <div id="current-date">Today: Loading...</div>
+</div>
+
+<!-- 运输方式切换 -->
+<div class="mode-tabs">
+    <div class="mode-tab active" data-mode="sea">🚢 海运</div>
+    <div class="mode-tab" data-mode="air">✈️ 空运</div>
+</div>
+
+<!-- 优惠展示模块 -->
+<div class="promo-banner" id="promoBanner">
+    🔥 限时优惠：空运低至XX元/公斤，海运整柜享9折！咨询立减500元！
+</div>
+
+<div class="form-card" id="form-card">
+    <div class="form-title" id="form-header">Add New Schedule</div>
+    <input type="hidden" id="edit-id" value="">
+    <!-- 运输方式（隐藏，由tab控制） -->
+    <input type="hidden" id="transport-mode" value="sea">
+
+    <div class="form-group">
+        <label id="carrier-label">Vessel & Voyage <span class="required">*</span></label>
+        <input type="text" id="carrier" placeholder="海运请输入船名航次/空运请输入航班号">
+    </div>
+
+    <div class="form-group">
+        <label id="origin-label">Port of Loading (POL) <span class="required">*</span></label>
+        <input type="text" id="origin" placeholder="海运输入装货港/空运输入起运机场">
+    </div>
+
+    <div class="form-group">
+        <label id="departure-label">ETD</label>
+        <input type="date" id="departure-date">
+    </div>
+
+    <div class="form-group">
+        <label id="destination-label">Port of Discharge (POD) <span class="required">*</span></label>
+        <input type="text" id="destination" placeholder="海运输入目的港/空运输入目的机场">
+    </div>
+
+    <div class="form-group">
+        <label id="cutoff-label">Warehouse Cut-off Date <span class="required">*</span></label>
+        <input type="date" id="cutoff">
+    </div>
+
+    <div class="form-group">
+        <label id="eta-label">ETA Destination <span class="required">*</span></label>
+        <input type="date" id="eta">
+    </div>
+
+    <div class="form-group">
+        <label id="delivery-label">Estimated Delivery Date <span class="required">*</span></label>
+        <input type="date" id="delivery">
+    </div>
+
+    <div class="form-group">
+        <label>Remarks</label>
+        <textarea id="remarks" placeholder="Enter your remarks here..."></textarea>
+    </div>
+
+    <div class="btn-group">
+        <button class="btn btn-primary" onclick="saveSchedule()">Save</button>
+        <button class="btn btn-primary" onclick="resetForm()">Clear</button>
+        <button class="btn btn-primary" onclick="exportAsImage()">Export Image</button>
+        <button class="btn btn-primary" onclick="exportAsPDF()">Export PDF</button>
+    </div>
+</div>
+
+<div class="table-container">
+    <table id="schedule-table">
+        <thead>
+            <tr>
+                <th>Mode</th>
+                <th>Carrier</th>
+                <th>Origin</th>
+                <th>Departure</th>
+                <th>Destination</th>
+                <th>Cut-off</th>
+                <th>ETA</th>
+                <th>Delivery</th>
+                <th>Remarks</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+    </table>
+</div>
+
+<div id="export-container">
+    <div class="title">
+        <span id="export-header-icon">🚢</span> Shipping Schedule List
+    </div>
+    <div class="promo-banner" id="export-promo-banner">
+        🔥 限时优惠：空运低至XX元/公斤，海运整柜享9折！咨询立减500元！
+    </div>
+    <table>
+        <thead>
+            <tr>
+                <th>Mode</th>
+                <th>Carrier</th>
+                <th>Origin</th>
+                <th>Departure</th>
+                <th>Destination</th>
+                <th>Cut-off</th>
+                <th>ETA</th>
+                <th>Delivery</th>
+                <th>Remarks</th>
+            </tr>
+        </thead>
+        <tbody id="export-table-body"></tbody>
+    </table>
+</div>
+
+<script>
+    let schedules = JSON.parse(localStorage.getItem('shippingSchedules')) || [];
+    let updateInterval;
+    let currentMode = 'sea'; // sea/air
+
+    // 切换运输方式
+    document.querySelectorAll('.mode-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+            currentMode = tab.dataset.mode;
+            document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+            tab.classList.add('active');
+            document.getElementById('transport-mode').value = currentMode;
+            updateFormLabels();
+            updatePromoBanner();
+            updateHeader();
+        });
+    });
+
+    // 更新表单标签（适配海运/空运）
+    function updateFormLabels() {
+        const isAir = currentMode === 'air';
+        document.getElementById('header-title').textContent = isAir ? 'Air Schedule Manager' : 'Shipping Schedule Manager';
+        document.getElementById('form-header').textContent = 'Add New ' + (isAir ? 'Air' : 'Shipping') + ' Schedule';
+        
+        document.getElementById('carrier-label').textContent = isAir ? 'Flight No. / Airline ' : 'Vessel & Voyage ';
+        document.getElementById('carrier-label').innerHTML += ' <span class="required">*</span>';
+        
+        document.getElementById('origin-label').textContent = isAir ? 'Origin Airport ' : 'Port of Loading (POL) ';
+        document.getElementById('origin-label').innerHTML += ' <span class="required">*</span>';
+        
+        document.getElementById('departure-label').textContent = isAir ? 'ETD' : 'ETD POL';
+        
+        document.getElementById('destination-label').textContent = isAir ? 'Destination Airport ' : 'Port of Discharge (POD) ';
+        document.getElementById('destination-label').innerHTML += ' <span class="required">*</span>';
+        
+        document.getElementById('cutoff-label').textContent = isAir ? 'Warehouse Cut-off Date ' : 'Warehouse Cut-off Date ';
+        document.getElementById('cutoff-label').innerHTML += ' <span class="required">*</span>';
+        
+        document.getElementById('eta-label').textContent = isAir ? 'ETA Destination ' : 'ETA Discharge Port ';
+        document.getElementById('eta-label').innerHTML += ' <span class="required">*</span>';
+        
+        document.getElementById('delivery-label').textContent = isAir ? 'Estimated Delivery Date ' : 'Estimated Delivery Date ';
+        document.getElementById('delivery-label').innerHTML += ' <span class="required">*</span>';
+    }
+
+    // 更新优惠横幅显示
+    function updatePromoBanner() {
+        const banner = document.getElementById('promoBanner');
+        const exportBanner = document.getElementById('export-promo-banner');
+        const isAir = currentMode === 'air';
+        
+        banner.textContent = isAir 
+            ? '✈️ 空运限时特惠：低至XX元/公斤，普货/带电/敏感货均可承接！' 
+            : '🚢 海运整柜特惠：美森/盐普限时折扣，预约订舱享立减优惠！';
+        exportBanner.textContent = banner.textContent;
+        
+        banner.classList.add('show');
+    }
+
+    // 更新头部图标
+    function updateHeader() {
+        document.getElementById('header-icon').textContent = currentMode === 'air' ? '✈️' : '🚢';
+    }
+
+    // 实时更新当前日期
+    function updateCurrentDate() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        const hours = String(now.getHours()).padStart(2, '0');
+        const minutes = String(now.getMinutes()).padStart(2, '0');
+        const seconds = String(now.getSeconds()).padStart(2, '0');
+        document.getElementById('current-date').textContent = 
+            `Today: ${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+    }
+
+    // 保存/更新船期/航班
+    function saveSchedule() {
+        const id = document.getElementById('edit-id').value || Date.now().toString();
+        const schedule = {
+            id: id,
+            mode: document.getElementById('transport-mode').value,
+            carrier: document.getElementById('carrier').value.trim(),
+            origin: document.getElementById('origin').value.trim(),
+            departureDate: document.getElementById('departure-date').value,
+            destination: document.getElementById('destination').value.trim(),
+            cutoff: document.getElementById('cutoff').value,
+            eta: document.getElementById('eta').value,
+            delivery: document.getElementById('delivery').value,
+            remarks: document.getElementById('remarks').value
+        };
+
+        if (!schedule.carrier || !schedule.origin || !schedule.destination || !schedule.cutoff || !schedule.eta || !schedule.delivery) {
+            alert('Please fill in all required fields.');
+            return;
+        }
+
+        const index = schedules.findIndex(s => s.id === id);
+        index > -1 ? schedules[index] = schedule : schedules.push(schedule);
+        localStorage.setItem('shippingSchedules', JSON.stringify(schedules));
+        resetForm();
+        renderTable();
+    }
+
+    // 编辑
+    function editSchedule(id) {
+        const s = schedules.find(x => x.id === id);
+        if (!s) return;
+        
+        document.getElementById('edit-id').value = s.id;
+        document.getElementById('transport-mode').value = s.mode;
+        document.getElementById('carrier').value = s.carrier;
+        document.getElementById('origin').value = s.origin;
+        document.getElementById('departure-date').value = s.departureDate;
+        document.getElementById('destination').value = s.destination;
+        document.getElementById('cutoff').value = s.cutoff;
+        document.getElementById('eta').value = s.eta;
+        document.getElementById('delivery').value = s.delivery;
+        document.getElementById('remarks').value = s.remarks;
+        
+        // 切换到对应模式
+        document.querySelectorAll('.mode-tab').forEach(t => {
+            t.classList.toggle('active', t.dataset.mode === s.mode);
+        });
+        currentMode = s.mode;
+        updateFormLabels();
+        updatePromoBanner();
+        updateHeader();
+        
+        document.getElementById('form-header').textContent = 'Edit ' + (s.mode === 'air' ? 'Air' : 'Shipping') + ' Schedule';
+    }
+
+    // 删除
+    function deleteSchedule(id) {
+        if (!confirm('Confirm delete?')) return;
+        schedules = schedules.filter(s => s.id !== id);
+        localStorage.setItem('shippingSchedules', JSON.stringify(schedules));
+        renderTable();
+    }
+
+    // 清空表单
+    function resetForm() {
+        document.getElementById('edit-id').value = '';
+        document.getElementById('carrier').value = '';
+        document.getElementById('origin').value = '';
+        document.getElementById('departure-date').value = '';
+        document.getElementById('destination').value = '';
+        document.getElementById('cutoff').value = '';
+        document.getElementById('eta').value = '';
+        document.getElementById('delivery').value = '';
+        document.getElementById('remarks').value = '';
+        document.getElementById('form-header').textContent = 'Add New ' + (currentMode === 'air' ? 'Air' : 'Shipping') + ' Schedule';
+    }
+
+    // 渲染表格（带高亮）
+    function renderTable() {
+        const tbody = document.getElementById('table-body');
+        tbody.innerHTML = '';
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        const validSchedules = schedules
+            .map(s => ({ ...s, cutoffDate: new Date(s.cutoff) }))
+            .filter(s => s.cutoffDate >= today)
+            .sort((a, b) => a.cutoffDate - b.cutoffDate);
+
+        const nearestId = validSchedules.length > 0 ? validSchedules[0].id : null;
+
+        schedules.forEach(s => {
+            const cutoffDate = new Date(s.cutoff);
+            cutoffDate.setHours(0, 0, 0, 0);
+            let rowClass = '';
+            if (cutoffDate < today) rowClass = 'past';
+            else if (s.id === nearestId) rowClass = 'nearest';
+
+            const tr = document.createElement('tr');
+            tr.className = rowClass;
+            tr.innerHTML = `
+                <td>${s.mode === 'air' ? '✈️ Air' : '🚢 Sea'}</td>
+                <td>${s.carrier}</td>
+                <td>${s.origin}</td>
+                <td>${s.departureDate || '-'}</td>
+                <td>${s.destination}</td>
+                <td>${s.cutoff}</td>
+                <td>${s.eta}</td>
+                <td>${s.delivery}</td>
+                <td>${s.remarks || '-'}</td>
+                <td>
+                    <button class="btn-edit" onclick="editSchedule('${s.id}')">Edit</button>
+                    <button class="btn-delete" onclick="deleteSchedule('${s.id}')">Del</button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    // 填充导出表格（同步高亮+优惠横幅）
+    function populateExportTable() {
+        const etbody = document.getElementById('export-table-body');
+        etbody.innerHTML = '';
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        const validSchedules = schedules
+            .map(s => ({ ...s, cutoffDate: new Date(s.cutoff) }))
+            .filter(s => s.cutoffDate >= today)
+            .sort((a, b) => a.cutoffDate - b.cutoffDate);
+
+        const nearestId = validSchedules.length > 0 ? validSchedules[0].id : null;
+
+        schedules.forEach(s => {
+            const cutoffDate = new Date(s.cutoff);
+            cutoffDate.setHours(0, 0, 0, 0);
+            let rowClass = '';
+            if (cutoffDate < today) rowClass = 'past';
+            else if (s.id === nearestId) rowClass = 'nearest';
+
+            const tr = document.createElement('tr');
+            tr.className = rowClass;
+            tr.innerHTML = `
+                <td>${s.mode === 'air' ? '✈️ Air' : '🚢 Sea'}</td>
+                <td>${s.carrier}</td>
+                <td>${s.origin}</td>
+                <td>${s.departureDate || '-'}</td>
+                <td>${s.destination}</td>
+                <td>${s.cutoff}</td>
+                <td>${s.eta}</td>
+                <td>${s.delivery}</td>
+                <td>${s.remarks || '-'}</td>
+            `;
+            etbody.appendChild(tr);
+        });
+    }
+
+    // 导出图片（含优惠横幅）
+    async function exportAsImage() {
+        populateExportTable();
+        const el = document.getElementById('export-container');
+        el.style.position = "static";
+        el.style.left = "auto";
+        el.offsetHeight;
+        const canvas = await html2canvas(el, { 
+            scale: 2, 
+            useCORS: true,
+            logging: false,
+            letterRendering: true
+        });
+        el.style.position = "absolute";
+        el.style.left = "-9999px";
+        const a = document.createElement('a');
+        a.download = `${currentMode === 'air' ? 'Air' : 'Shipping'}_Schedule_${new Date().toISOString().slice(0,10)}.png`;
+        a.href = canvas.toDataURL('image/png');
+        a.click();
+    }
+
+    // 导出PDF（含优惠横幅）
+    async function exportAsPDF() {
+        populateExportTable();
+        const el = document.getElementById('export-container');
+        el.style.position = "static";
+        el.style.left = "auto";
+        el.offsetHeight;
+        const canvas = await html2canvas(el, { 
+            scale: 2, 
+            useCORS: true,
+            logging: false,
+            letterRendering: true
+        });
+        el.style.position = "absolute";
+        el.style.left = "-9999px";
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF('landscape','mm','a4');
+        const imgW = 270;
+        const imgH = canvas.height * imgW / canvas.width;
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', 10, 0, imgW, imgH);
+        pdf.save(`${currentMode === 'air' ? 'Air' : 'Shipping'}_Schedule_${new Date().toISOString().slice(0,10)}.pdf`);
+    }
+
+    // 初始化
+    window.addEventListener('load', () => {
+        updateCurrentDate();
+        renderTable();
+        updateFormLabels();
+        updatePromoBanner();
+        updateHeader();
+        updateInterval = setInterval(() => {
+            updateCurrentDate();
+            renderTable();
+        }, 1000);
+    });
+
+    window.addEventListener('beforeunload', () => {
+        clearInterval(updateInterval);
+    });
+</script>
+</body>
+</html>
